@@ -24,17 +24,12 @@
 # reads a web page (`apps/eta/scripts/check-web-fetch.ts`), through the extraction worker it has
 # to carry inside it.
 #
-# It runs unconditionally via workflow_dispatch or workflow_call (Nightly), and on pull_request /
-# push to main only when a changed file matches `trigger_pattern` (host upgrade, service, daemon
-# swap, update-UI files, and what the compiled host's web reading depends on).
+# This ARM64-only fork does not run these launchd/Windows tests automatically. The upstream
+# workflow_call, pull_request and push triggers are removed; a multi-platform run is manual only.
 name: Host upgrade E2E
 
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
-  workflow_call:
 
 env:
   trigger_pattern: ^(\.github/(workflows/host-upgrade-e2e\.yml|actions/setup-nsh/)|apps/daemon/src/(service|swap|windows-)|apps/eta/src/(stop\.ts|upgrade/)|apps/client/src/(pages/settings/updates/|pages/connection/host-restart|services/upgrade-watch|i18n/messages/updates)|apps/eta/scripts/(build-host|embed|check-web-fetch)\.ts|apps/eta/src/(resources\.ts|web/)|scripts/(nsh-client|upgrade-e2e/))

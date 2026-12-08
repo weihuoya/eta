@@ -4,7 +4,7 @@ The host and the desktop app are released separately, each with its own version 
 
 | tag          | Workflow                                | What ships                                                                    |
 | ------------ | --------------------------------------- | ----------------------------------------------------------------------------- |
-| `v*`         | `.github/workflows/release.yml`         | `eta-host`, one file each for Linux, macOS, Windows                           |
+| `v*`         | `.github/workflows/release.yml`         | `eta-host` and `eta-daemon`, Linux arm64 only in this fork                    |
 | `desktop-v*` | `.github/workflows/release-desktop.yml` | Client app: desktop installers, Android APK, iOS IPA, see "Desktop app" below |
 
 GitHub's Latest is always the host: desktop releases are published with `--latest=false`. `eta-host upgrade` and the settings page button also don't look at who Latest is, they only take `v*` tags (`packages/releases/src/releases.ts`), so even if a desktop Release is manually marked Latest, the host still picks up the newest host.
@@ -40,12 +40,10 @@ Where `from` comes from: the highest earlier **full** release, and — when the 
 Pipeline order:
 
 1. `prepare`: read the version from the tag, open a draft Release.
-2. `check`: runs alongside the build, the full `bun run check`, not `--affected`. If it fails nothing is published and the draft stays.
-   `migrations` runs alongside it too: every migration in the previous `v*` tag (pre-release tags included) must be unchanged, see "Pre-releases".
-3. `daemons`: builds `eta-daemon` for every platform once (`bun run --cwd apps/daemon build:release`), uploads each as `eta-daemon-<platform>.gz` to the draft, and hands its `manifest.json` to the builds. Hosts do not carry daemons: a machine downloads its own from the release, with the hash from this manifest.
-4. `build`: each platform on its own runner, clean checkout, frozen lockfile build. The host is run separately once to check `--version`, `/up` and the page, and only then uploaded to the draft. The Linux one also writes `eta-host.json` (`eta-host --version --json`) and uploads it too.
-5. `cross`: `upgrade-cross.yml` upgrades from the previous stable release to this draft on Linux — and, for a pre-release tag, from the pre-release before it as well — see "Cross-version upgrade test" below. With no previous release, or if the previous one is older than the earliest seed (e.g. v0.1.0, which cannot self-upgrade), it is skipped and noted in the run summary; a skipped `cross` publishes nothing, so an rc with no seed for its predecessor is the one case worth checking by hand.
-6. `publish`: only runs if everything before it succeeded, checks the daemons in the draft against the manifest the hosts were built with, computes `SHA256SUMS` from the draft, then publishes. If any step fails the Release stays a draft and users cannot see it.
+2. `build`: on one Linux ARM64 runner, install dependencies once and build both `eta-daemon` and `eta-host`. Upload the daemon and its manifest, then check the host's `--version`, `/up` and page before uploading the host and `eta-host.json`. The daemon manifest tells each machine which daemon to download and which hash to expect. `migrations` runs alongside this job: every migration in the previous `v*` tag (pre-release tags included) must be unchanged, see "Pre-releases".
+3. `publish`: only runs after the build and migration checks succeed, checks the daemons in the draft against the manifest the host was built with, computes `SHA256SUMS` from the draft, then publishes. If any step fails the Release stays a draft and users cannot see it.
+
+This ARM64-only fork does not run the full `check` suite or the x64 upgrade matrix in the release pipeline.
 
 The desktop app is no longer built and WebKit and Xvfb are no longer installed, so host releases are no longer slowed down by the Ubuntu image.
 
@@ -61,14 +59,12 @@ gh workflow run release.yml --ref v0.2.0
 
 Releases for `v*`:
 
-| File                       | Platform                       | What it is                                                                    |
-| -------------------------- | ------------------------------ | ----------------------------------------------------------------------------- |
-| `eta-host-linux-x64`       | Linux x64                      | host                                                                          |
-| `eta-host-darwin-arm64`    | macOS arm64                    | host                                                                          |
-| `eta-host-windows-x64.exe` | Windows x64                    | host                                                                          |
-| `eta-daemon-<platform>.gz` | Linux and macOS, x64 and arm64 | the daemon, gzipped; what a new machine downloads                             |
-| `eta-host.json`            |                                | `{"version","commit","minDesktop"}`, see "Desktop app and host compatibility" |
-| `SHA256SUMS`               |                                | Checksums of everything above                                                 |
+| File                        | Platform    | What it is                                                                    |
+| --------------------------- | ----------- | ----------------------------------------------------------------------------- |
+| `eta-host-linux-arm64`      | Linux arm64 | host                                                                          |
+| `eta-daemon-linux-arm64.gz` | Linux arm64 | the daemon, gzipped; what a new machine downloads                             |
+| `eta-host.json`             |             | `{"version","commit","minDesktop"}`, see "Desktop app and host compatibility" |
+| `SHA256SUMS`                |             | Checksums of everything above                                                 |
 
 The host is a single file containing the page, database migrations and CLIProxyAPI (zstd-compressed inside, unpacked on first start), and the manifest of the daemons released with it. The daemons are separate files: a machine downloads the one for its platform itself. They are gzip rather than zstd or xz because a bare Linux or macOS can open gzip with nothing installed (linux-x64: 111 MB as built, 46 MB gzipped, 41 MB with zstd -9, 36 MB with xz).
 
@@ -452,7 +448,7 @@ A fork uses the same `release.yml` with nothing to change: the workflow writes `
    git push <the fork's remote> v0.2.0
    ```
 
-3. Wait for the Release to publish. The Turborepo Remote Cache step in `check` belongs to the upstream only; failing there on a fork does not affect the result, it just makes the first run take longer. macOS and Windows runners count Actions minutes at a multiplier on private repositories.
+3. Wait for the Release to publish. The ARM64 build and migration guard must both pass before the draft is published.
 4. Download and install the fork's `eta-host`, or, if the host machine already runs an upstream version, upgrade with `eta-host upgrade --repo <owner>/<name>`. After that this host machine follows the fork by default.
 
 The version must be newer than the running one: releases older than the current version are rejected. When the fork is private, the host machine needs a token that can read it, see the previous section.

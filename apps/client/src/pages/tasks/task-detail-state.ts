@@ -14,6 +14,7 @@ import { uiText } from "../../i18n";
 import { follow, useHost } from "../../services/host";
 import { useLoadState } from "../../services/load-status";
 import { problemText } from "../../services/problem-text";
+import { randomUUID } from "../../uuid";
 import { isActiveRunStatus } from "./run-log";
 
 export type TaskDetailState = ReturnType<typeof createTaskDetailState>;
@@ -160,7 +161,7 @@ export function createTaskDetailState(props: {
     posting.set(true);
     // The same words with the same files: a retry of the same comment.
     const key = JSON.stringify([body, attachments.map((file) => file.id)]);
-    if (attempt?.key !== key) attempt = { key, id: crypto.randomUUID() };
+    if (attempt?.key !== key) attempt = { key, id: randomUUID() };
     const clientId = attempt.id;
     // Drawn as the host will draw it, so nothing moves when the host's row takes its place.
     const optimisticRow: TaskActivityView = {
@@ -317,7 +318,7 @@ export function createTaskDetailState(props: {
     const body = feedback().trim();
     if (!body) return;
     void mutate(async () => {
-      feedbackId ??= crypto.randomUUID();
+      feedbackId ??= randomUUID();
       await host.call("tasks", "comment", {
         taskId: props.id,
         body,

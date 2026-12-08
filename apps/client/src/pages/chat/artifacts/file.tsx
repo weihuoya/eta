@@ -12,6 +12,7 @@ import {
 import { homedir } from "os";
 import { cleanup, platform, signal, WebView } from "nsh";
 import { uiText } from "../../../i18n";
+import { randomUUID } from "../../../uuid";
 import { namedDownloadDir } from "./system-downloads";
 import { shareAvailable, showShare } from "./system-share";
 
@@ -293,7 +294,7 @@ export function createFileSaver() {
       throw new Error("Another file export is in progress.");
     active = true;
     savedPath.set("");
-    const id = crypto.randomUUID();
+    const id = randomUUID();
     let directory: string | undefined;
     // A file written into the Downloads folder, removed alone if the save does not finish.
     let download: string | undefined;

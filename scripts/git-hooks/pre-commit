@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+
+cd "$(git rev-parse --show-toplevel)"
+if git diff --cached --quiet; then
+  exit 0
+fi
+
+exec npm exec --yes \
+  --package=dprint@0.60.1 \
+  --package=eslint@10.14.0 \
+  --package=eslint-plugin-perfectionist@5.13.0 \
+  --package=@typescript-eslint/parser@8.72.1 \
+  --package=typescript@5.9.3 \
+  -- node scripts/git-pre-commit.mjs

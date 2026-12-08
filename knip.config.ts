@@ -35,9 +35,14 @@ export default {
         "scripts/nsh-host-bootstrap.ts",
         "scripts/host-launcher/test/*.test.ts",
         "scripts/test/*.test.ts",
+        "scripts/git-pre-commit.mjs",
       ],
-      // Installed by that workflow for its run, to press the real button.
-      ignoreDependencies: ["playwright-core"],
+      ignoreDependencies: [
+        // Installed by that workflow for its run, to press the real button.
+        "playwright-core",
+        // The lightweight Git hook invokes dprint through npm exec.
+        "dprint",
+      ],
     },
     // `apps/eta/scripts/embed.ts` writes the import of this into a compiled host's entry.
     "apps/daemon": {

@@ -1,6 +1,5 @@
-# Full cacheless cross-platform Nightly verification:
-# - Unsharded 3-OS CI (`all: true, force: true`)
-# - Host upgrade E2E (macOS launchd + Windows service)
+# Full cacheless Linux Nightly verification in this ARM64-only fork:
+# - Unsharded Linux CI (`all: true, force: true`)
 # - Cross-version upgrade E2E (Linux, from latest stable host release)
 # - Client packaging smoke (web bundle + Linux desktop package)
 # - OpenDAL-style GitHub Issue reconciler (opens/updates on failure, closes on recovery)
@@ -31,13 +30,6 @@ jobs:
     with:
       all: true
       force: true
-
-  host-upgrade-e2e:
-    uses: ./.github/workflows/host-upgrade-e2e.yml
-    permissions:
-      contents: read
-      pull-requests: read
-      actions: write
 
   latest-release:
     runs-on: ubuntu-latest
@@ -128,14 +120,7 @@ jobs:
           fi
 
   report:
-    needs:
-      [
-        ci,
-        host-upgrade-e2e,
-        latest-release,
-        upgrade-cross,
-        client-package-smoke,
-      ]
+    needs: [ci, latest-release, upgrade-cross, client-package-smoke]
     if: always() && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -150,7 +135,6 @@ jobs:
       SHA: ${{ github.sha }}
       DRY_RUN: ${{ inputs.dry_run || 'false' }}
       CI_RESULT: ${{ needs.ci.result }}
-      HOST_E2E_RESULT: ${{ needs.host-upgrade-e2e.result }}
       LATEST_RELEASE_RESULT: ${{ needs.latest-release.result }}
       CROSS_RESULT: ${{ needs.upgrade-cross.result }}
       CLIENT_SMOKE_RESULT: ${{ needs.client-package-smoke.result }}
@@ -162,7 +146,7 @@ jobs:
           run_date=$(date -u +"%Y-%m-%d %H:%M UTC")
 
           failed=false
-          for r in "$CI_RESULT" "$HOST_E2E_RESULT" "$LATEST_RELEASE_RESULT" "$CLIENT_SMOKE_RESULT"; do
+          for r in "$CI_RESULT" "$LATEST_RELEASE_RESULT" "$CLIENT_SMOKE_RESULT"; do
             if [[ "$r" != "success" ]]; then failed=true; fi
           done
           if [[ "$CROSS_RESULT" != "success" && ! ( "$CROSS_RESULT" == "skipped" && "$LATEST_RELEASE_RESULT" == "success" ) ]]; then
@@ -183,8 +167,7 @@ jobs:
             echo ""
             echo "| Job | Result |"
             echo "| --- | --- |"
-            echo "| \`ci\` (3-OS \`--force\`) | \`${CI_RESULT}\` |"
-            echo "| \`host-upgrade-e2e\` | \`${HOST_E2E_RESULT}\` |"
+            echo "| \`ci\` (Linux \`--force\`) | \`${CI_RESULT}\` |"
             echo "| \`latest-release\` | \`${LATEST_RELEASE_RESULT}\` |"
             echo "| \`upgrade-cross\` | \`${CROSS_RESULT}\` |"
             echo "| \`client-package-smoke\` | \`${CLIENT_SMOKE_RESULT}\` |"

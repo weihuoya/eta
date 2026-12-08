@@ -17,6 +17,7 @@ runs:
       run: |
         case "$RUNNER_PLATFORM/$RUNNER_CPU" in
           Linux/X64) archive=nsh-linux-x86_64.tar.gz ;;
+          Linux/ARM64) archive=nsh-linux-arm64.tar.gz ;;
           macOS/ARM64) archive=nsh-macos-arm64.tar.gz ;;
           macOS/X64) archive=nsh-macos-x86_64.tar.gz ;;
           Windows/X64) archive=nsh-windows-x86_64.zip ;;

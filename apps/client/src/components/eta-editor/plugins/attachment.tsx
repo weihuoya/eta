@@ -17,6 +17,7 @@ import {
   useAttachmentPictures,
 } from "../../../services/pictures";
 import { problemText } from "../../../services/problem-text";
+import { randomUUID } from "../../../uuid";
 import { hint } from "../../controls";
 import { Lightbox, picturePreview } from "../../picture-viewer";
 import { colors } from "../../theme";
@@ -282,7 +283,7 @@ export function attachment(options: {
   function place(files: File[], editor: EtaEditorHandle) {
     const room = MAX_ATTACHMENTS - attachmentCount(editor);
     const nodes = files.map((file, index) => {
-      const id = crypto.randomUUID();
+      const id = randomUUID();
       uploads.start(id, file, refusal(file, index, room));
       return {
         type: DOC_NODES.file,

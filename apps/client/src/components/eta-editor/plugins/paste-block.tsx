@@ -8,6 +8,7 @@ import {
 import { signal } from "nsh";
 import { defineExtension, insertContent, insertContentAt } from "nsh/base";
 import { uiText } from "../../../i18n";
+import { randomUUID } from "../../../uuid";
 import { Chip, PastePreview } from "../chip";
 import { oneStep } from "../step";
 import { standIn, swapInline } from "../view-source";
@@ -138,7 +139,7 @@ export function pasteBlock(): TextPlugin {
           oneStep(
             insertContent({
               type: DOC_NODES.paste,
-              attrs: { id: crypto.randomUUID(), text: action.text },
+              attrs: { id: randomUUID(), text: action.text },
             }),
           ),
         );

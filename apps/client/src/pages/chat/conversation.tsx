@@ -55,6 +55,7 @@ import { CaptainFace } from "../../navigation/captain";
 import { RailButton } from "../../navigation/rail-controls";
 import { follow, useHost } from "../../services/host";
 import { FileScope } from "../../services/local-files";
+import { randomUUID } from "../../uuid";
 import { isActiveRunStatus } from "../tasks/run-log";
 import { flashQuestion, PendingStrip, pendingStripHeight } from "./approvals";
 import { defaultFilters } from "./artifacts/filter";
@@ -576,7 +577,7 @@ export function Conversation(props: {
     void host.action(() =>
       host.call("conversations", "send", {
         conversationId: props.id,
-        clientId: crypto.randomUUID(),
+        clientId: randomUUID(),
         text: source.text,
         mode: "queue",
         mentions: reply.agentId ? [reply.agentId] : source.mentions,

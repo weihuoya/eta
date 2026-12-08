@@ -47,6 +47,7 @@ import {
 import { control, icon, opacity, space, weight } from "../../components/tokens";
 import { uiText } from "../../i18n";
 import { useHost } from "../../services/host";
+import { randomUUID } from "../../uuid";
 import {
   drainOutbox,
   openComposerDraft,
@@ -57,7 +58,6 @@ import {
 import { ComposerRecipients } from "./composer-recipients";
 import { attachmentsOf, HeldMessages } from "./held-messages";
 import { activeReply } from "./member-status";
-
 import { deliveries, waitsForOf } from "./outbox";
 
 interface ComposerProps {
@@ -400,7 +400,7 @@ function ComposerBody(
       outgoing: [
         ...outgoing(),
         placedNow({
-          id: crypto.randomUUID(),
+          id: randomUUID(),
           text: sent.text,
           blocks: sent.blocks,
           mentions,

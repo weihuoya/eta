@@ -3,10 +3,9 @@
 # Releases (`release.yml`, `release-desktop.yml`) and Nightly (`nightly.yml`) invoke it
 # via `workflow_call` (`all: true`, and `force: true` for Nightly).
 #
-# Each OS runs as a single unsharded job driving Turborepo directly (`--continue`) so
+# This fork runs one unsharded Linux job driving Turborepo directly (`--continue`) so
 # every failing package/task reports in one run without duplicate checkouts/installs.
-# The static tasks (typecheck, lint, knip) are platform-independent and run on Linux
-# only; build and the tests run on every OS.
+# Windows and macOS verification is disabled here.
 name: CI
 
 on:
@@ -24,7 +23,7 @@ on:
         type: boolean
         default: false
       platforms:
-        description: OS runners to execute ('all' for Linux+Windows+macOS, 'linux' for Linux only).
+        description: Retained for caller compatibility; this fork always runs Linux only.
         type: string
         default: all
 
@@ -36,11 +35,6 @@ permissions: {}
 
 env:
   TURBO_TASKS: build typecheck lint //#lint:repo //#typecheck:scripts test //#test:scripts //#knip
-  # typecheck, lint, the root lint/typecheck and knip are static analyses of the
-  # same inputs with the same pinned tools: their answer cannot depend on the OS,
-  # so they run once, on Linux. build and the tests stay on every OS — their
-  # results can differ per platform, which is what the matrix is for.
-  TURBO_TASKS_PLATFORM: build test //#test:scripts
 
 jobs:
   plan:
@@ -73,7 +67,6 @@ jobs:
         env:
           INPUT_ALL: ${{ inputs.all }}
           INPUT_FORCE: ${{ inputs.force }}
-          INPUT_PLATFORMS: ${{ inputs.platforms || 'all' }}
           EVENT_BEFORE: ${{ github.event.before }}
           BASE_REF: ${{ github.base_ref }}
         run: |
@@ -144,19 +137,12 @@ jobs:
               .sort();
             const inputAll = process.env.INPUT_ALL === "true";
             const inputForce = process.env.INPUT_FORCE === "true";
-            const platforms = process.env.INPUT_PLATFORMS || "all";
             const hasTasks = taskIds.length > 0;
             const hasClient = inputAll || taskIds.some((id) => id.startsWith("@eta/client#"));
             const hasMeta = process.env.HAS_META === "true";
             const scmBase = process.env.SCM_BASE || "";
 
             const include = [{ os: "ubuntu-latest", name: "Linux", timeout: 60 }];
-            if (hasTasks && platforms !== "linux") {
-              include.push(
-                { os: "windows-latest", name: "Windows", timeout: 90 },
-                { os: "macos-latest", name: "macOS", timeout: 90 },
-              );
-            }
 
             appendFileSync(
               process.env.GITHUB_OUTPUT!,
@@ -238,15 +224,6 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: bun --bun dprint check
 
-      - name: Use long temp path on Windows
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $tmp = Join-Path $env:RUNNER_TEMP "turbo-tmp"
-          New-Item -ItemType Directory -Force -Path $tmp | Out-Null
-          "TEMP=$tmp" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "TMP=$tmp" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-
       - name: Turbo
         id: turbo
         if: needs.plan.outputs.has_tasks == 'true'
@@ -256,19 +233,12 @@ jobs:
           SCM_BASE: ${{ needs.plan.outputs.scm_base }}
           SCOPE: ${{ needs.plan.outputs.scope }}
           FORCE: ${{ inputs.force && '--force' || '' }}
-          MATRIX_OS: ${{ matrix.os }}
         run: |
           touch "$RUNNER_TEMP/turbo-start"
           if [[ -n "$SCM_BASE" ]]; then
             export TURBO_SCM_BASE="$SCM_BASE"
           fi
-          # Linux runs every planned task; the other OSes run the ones whose
-          # result can differ per platform (build and the tests).
-          if [[ "$MATRIX_OS" == "ubuntu-latest" ]]; then
-            read -ra tasks <<< "$TURBO_TASKS"
-          else
-            read -ra tasks <<< "$TURBO_TASKS_PLATFORM"
-          fi
+          read -ra tasks <<< "$TURBO_TASKS"
           args=("${tasks[@]}" --continue --concurrency=50%)
           if [[ -n "$SCOPE" ]]; then args+=("$SCOPE"); fi
           if [[ -n "$FORCE" ]]; then args+=("$FORCE"); fi

@@ -18,6 +18,7 @@ import { control, space } from "../../components/tokens";
 import { uiText } from "../../i18n";
 import { useHost } from "../../services/host";
 import { problemText } from "../../services/problem-text";
+import { randomUUID } from "../../uuid";
 import { reviewItemsOf } from "./captain-review";
 
 function isAnchorCandidate(message: MessageView): boolean {
@@ -214,7 +215,7 @@ function InsertBody(props: {
       return;
     const sent = out.read();
     if (attempt?.text !== sent.text)
-      attempt = { text: sent.text, id: crypto.randomUUID() };
+      attempt = { text: sent.text, id: randomUUID() };
     sending.set(true);
     error.set("");
     try {

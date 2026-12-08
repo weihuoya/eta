@@ -22,6 +22,7 @@ import {
 import { localizedText } from "../../../i18n";
 import { useHost } from "../../../services/host";
 import { problemText } from "../../../services/problem-text";
+import { randomUUID } from "../../../uuid";
 import { EditorRow } from "./editor-row";
 
 /** The avatar row's picker beside its label. */
@@ -34,7 +35,7 @@ const FLICKS = 3;
 const settleEasing: Easing = [0.2, 0, 0, 1];
 
 /** The one source of faces: passing and landed alike. */
-const drawSeed = () => crypto.randomUUID().slice(0, 8);
+const drawSeed = () => randomUUID().slice(0, 8);
 
 /** The seeds worn with `seed` worn now: first, once, the oldest past the last few gone. */
 const wearing = (seeds: readonly string[], seed: string): string[] =>

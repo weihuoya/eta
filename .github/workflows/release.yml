@@ -1,5 +1,5 @@
-# A `v*` tag becomes a GitHub Release of the host: for each platform the host as one file, the
-# daemon for each platform it runs on (eta-daemon-<platform>.gz), with eta-host.json and SHA256SUMS. The desktop app is released apart, from `desktop-v*` tags
+# A `v*` tag becomes a GitHub Release of the Linux ARM64 host and daemon,
+# with eta-host.json and SHA256SUMS. The desktop app is released apart, from `desktop-v*` tags
 # (release-desktop.yml). How to cut either is in docs/release.md.
 name: Release
 
@@ -21,15 +21,6 @@ env:
   GH_REPO: ${{ github.repository }}
 
 jobs:
-  # All of it: --affected compares with main, and a tag on main has nothing to compare.
-  check:
-    uses: ./.github/workflows/ci.yml
-    permissions:
-      contents: read
-    with:
-      all: true
-      platforms: linux
-
   prepare:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -70,51 +61,8 @@ jobs:
               --prerelease="$([[ $TAG == *-* ]] && echo true || echo false)"
           fi
 
-  # The daemon for every platform, once: a host does not carry them, it sends a machine to the
-  # release for its own (apps/eta/src/machines/builds.ts). Every host of the release is built with
-  # this job's manifest, so the hashes they hand out are of the files published here.
-  daemons:
-    needs: prepare
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    env:
-      ETA_DAEMON_VERSION: ${{ needs.prepare.outputs.version }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
-
-      - run: bun install --frozen-lockfile --ignore-scripts
-      - run: bun run --cwd apps/daemon build:release
-
-      - name: Each file unpacks to the build the manifest describes
-        working-directory: apps/daemon/out/dist
-        run: |
-          jq -r '.builds[] | "\(.asset.sha256)  \(.asset.file)"' manifest.json | sha256sum -c -
-          for file in $(jq -r '.builds[].file' manifest.json); do
-            gzip -dc "$file.gz" | cmp - "$file"
-          done
-          [[ $(./eta-daemon-linux-x64 version) == "$ETA_DAEMON_VERSION" ]]
-
-      - name: Upload them to the draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" apps/daemon/out/dist/eta-daemon-*.gz --clobber
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: daemon-manifest
-          path: apps/daemon/out/dist/manifest.json
-          retention-days: 7
-
   build:
-    needs: [prepare, daemons]
+    needs: [prepare]
     strategy:
       # The others finish, so a rerun is only of the one that failed.
       fail-fast: false
@@ -123,13 +71,8 @@ jobs:
         # of the machine that compiled it.
         include:
           # 24.04 for the llvm-ar-18 the web page's wasm build uses.
-          - platform: linux-x64
-            runner: ubuntu-24.04
-          - platform: darwin-arm64
-            runner: macos-latest
-          - platform: windows-x64
-            runner: windows-latest
-            exe: .exe
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     permissions:
@@ -139,8 +82,8 @@ jobs:
         # Git's bash on Windows, so every platform runs the same steps.
         shell: bash
     env:
-      HOST: eta-host${{ matrix.exe }}
-      ASSET: eta-host-${{ matrix.platform }}${{ matrix.exe }}
+      HOST: eta-host
+      ASSET: eta-host-${{ matrix.platform }}
       ETA_DAEMON_VERSION: ${{ needs.prepare.outputs.version }}
       # The repository a build upgrades from: this one, so a fork's builds follow the fork.
       ETA_HOST_UPSTREAM: ${{ github.api_url }}/repos/${{ github.repository }}
@@ -158,6 +101,25 @@ jobs:
           bun-version-file: package.json
 
       - run: bun install --frozen-lockfile --ignore-scripts
+      # Build the daemon beside the host so checkout and dependency setup happen once.
+      - run: bun apps/daemon/scripts/build.ts --assets
+      - name: Each daemon file unpacks to the build the manifest describes
+        working-directory: apps/daemon/out/dist
+        run: |
+          jq -r '.builds[] | "\(.asset.sha256)  \(.asset.file)"' manifest.json | sha256sum -c -
+          for file in $(jq -r '.builds[].file' manifest.json); do
+            gzip -dc "$file.gz" | cmp - "$file"
+          done
+          [[ $(./eta-daemon-linux-arm64 version) == "$ETA_DAEMON_VERSION" ]]
+      - name: Upload the daemon to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" apps/daemon/out/dist/eta-daemon-*.gz --clobber
+      - uses: actions/upload-artifact@v7
+        with:
+          name: daemon-manifest
+          path: apps/daemon/out/dist/manifest.json
+          retention-days: 7
       # nsh 0.8 builds the nshms' web glue with the wasm-bindgen CLI it names: install that one.
       - uses: ./.github/actions/setup-nsh
         with:
@@ -176,13 +138,9 @@ jobs:
               ;;
           esac
       - run: bun run --cwd apps/client package:web
-      - uses: actions/download-artifact@v8
-        with:
-          name: daemon-manifest
-          path: ${{ runner.temp }}/daemons
       - run: bun apps/eta/scripts/build-host.ts
         env:
-          ETA_DAEMON_DIST: ${{ runner.temp }}/daemons
+          ETA_DAEMON_DIST: apps/daemon/out/dist
 
       - name: Run the file on its own
         run: |
@@ -221,7 +179,7 @@ jobs:
       # Once per release: what the build says about itself, with the oldest desktop app its page
       # works in, for the app to pick a host without downloading one.
       - name: Describe the build
-        if: matrix.platform == 'linux-x64'
+        if: matrix.platform == 'linux-arm64'
         run: |
           cd "$RUNNER_TEMP/try"
           "./$ASSET" --version --json > eta-host.json
@@ -264,20 +222,10 @@ jobs:
           fetch-depth: 0
       - run: scripts/check-migrations-frozen.sh
 
-  # From the last release to this draft, on Linux: a release is what people upgrade to. macOS and
-  # Windows are `gh workflow run upgrade-cross.yml -f platforms=all`, by hand.
-  cross:
-    needs: [prepare, build]
-    uses: ./.github/workflows/upgrade-cross.yml
-    permissions:
-      contents: write
-    with:
-      to: ${{ needs.prepare.outputs.version }}
-
-  # `check` and `migrations` run beside the builds: nothing is published until all are through, and
-  # none has anything to wait for from the others.
+  # Migrations run beside the ARM64 build: nothing is published until both are
+  # through. This fork does not run the full CI suite or the x64 upgrade matrix.
   publish:
-    needs: [check, cross, migrations]
+    needs: [build, migrations]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
